@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D & 3D World Map Visualization</title>
+    
+    <!-- CesiumJS CSS -->
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    
+    <!-- Leaflet CSS for 2D fallback -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Arial', sans-serif;
+            background: #1a1a1a;
+            color: white;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .header p {
+            margin: 10px 0 0 0;
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .main-content {
+            display: flex;
+            height: calc(100vh - 140px);
+        }
+        
+        .controls {
+            background: #2a2a2a;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #444;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+            min-width: 150px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn.active {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+            box-shadow: 0 6px 20px rgba(118, 75, 162, 0.4);
+        }
+        
+        .sidebar {
+            width: 320px;
+            background: #2a2a2a;
+            border-right: 2px solid #444;
+            overflow-y: auto;
+            flex-shrink: 0;
+            display: none;
+        }
+        
+        .map-container {
+            position: relative;
+            flex: 1;
+            height: 100%;
+        }
+        
+        #cesiumContainer {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        
+        #leafletContainer {
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+        
+        .city-info {
+            padding: 20px;
+            background: #2a2a2a;
+            height: 100%;
+            box-sizing: border-box;
+        }
+        
+        @media (max-width: 768px) {
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                height: auto;
+                max-height: 200px;
+                border-right: none;
+                border-bottom: 2px solid #444;
+            }
+            
+            .controls {
+                padding: 10px;
+            }
+            
+            .btn {
+                min-width: 120px;
+                padding: 10px 20px;
+                font-size: 14px;
+            }
+        }
+        
+        .city-info h3 {
+            margin: 0 0 20px 0;
+            color: #667eea;
+            font-size: 1.4em;
+            text-align: center;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+        
+        .city-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .city-list li {
+            padding: 15px;
+            margin: 10px 0;
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .city-list li:hover {
+            background: rgba(102, 126, 234, 0.2);
+            transform: translateX(5px);
+        }
+        
+        .city-list li strong {
+            color: #fff;
+            font-size: 1.1em;
+            display: block;
+            margin-bottom: 5px;
+        }
+        
+        .coordinates {
+            font-size: 0.9em;
+            color: #aaa;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.5em;
+            z-index: 2000;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🌍 World Map Visualization</h1>
+        <p>Interactive 2D & 3D visualization featuring major Indian cities</p>
+    </div>
+    
+    <div class="controls">
+        <button id="view3D" class="btn active">🌐 3D Globe View</button>
+        <button id="view2D" class="btn">🗺️ 2D Map View</button>
+        <button id="resetView" class="btn">🎯 Reset View</button>
+    </div>
+    
+    <div class="main-content">
+        <!-- Sidebar with City Information -->
+        <div class="sidebar">
+            <div class="city-info">
+                <h3>📍 Featured Cities</h3>
+                <ul class="city-list">
+                    <li>
+                        <strong>Hyderabad</strong><br>
+                        <span class="coordinates">17.3850°N, 78.4867°E</span>
+                    </li>
+                    <li>
+                        <strong>Bangalore</strong><br>
+                        <span class="coordinates">12.9716°N, 77.5946°E</span>
+                    </li>
+                    <li>
+                        <strong>Chennai</strong><br>
+                        <span class="coordinates">13.0827°N, 80.2707°E</span>
+                    </li>
+                    <li>
+                        <strong>Mumbai</strong><br>
+                        <span class="coordinates">19.0760°N, 72.8777°E</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+        
+        <!-- Map Container -->
+        <div class="map-container">
+            <div id="loadingIndicator" class="loading">Loading map...</div>
+            
+            <!-- 3D Cesium Container -->
+            <div id="cesiumContainer"></div>
+            
+            <!-- 2D Leaflet Container -->
+            <div id="leafletContainer"></div>
+        </div>
+    </div>
+    
+    <!-- CesiumJS JavaScript -->
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Cesium.js"></script>
+    
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script src="app.js"></script>
+</body>
+</html>
